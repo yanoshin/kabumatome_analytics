@@ -20,7 +20,9 @@ new_count = (
     '<button id="kbm-open" type="button" class="kbm-btn">📇 レポートカードを見る</button>\n'
     '<span id="kbm-count" style="margin-left:.5em;color:#666;"></span>\n'
     '<div style="margin-top:.4em;font-size:.85em;color:#666;">'
-    'IDを入れて「レポートカードを見る」を押すと、あなたの2026年の成績・称号・相棒が表示されます。Xでシェアもできます。</div>\n'
+    'IDを入れて該当者がひとりに絞られると、あなたの2026年の成績・称号・相棒をまとめたレポートカードが表示されます。Xでシェアもできます。</div>\n'
+    '<div id="kbm-note" style="display:none;margin-top:.4em;font-size:.9em;color:#b26a00;">'
+    '💡 該当者がひとりに絞られるとレポートカードが表示されます（IDを最後まで入力して「レポートカードを見る」を押しても表示できます）</div>\n'
     '</div>\n<div id="kbm-card-wrap"></div>'
 )
 html = html.replace(old_count, new_count)
@@ -29,7 +31,6 @@ STYLE = r"""
 <style>
 .kbm-btn{font-size:.95em;padding:.3em .8em;margin:.2em .2em .2em .5em;border:1px solid #1d9bf0;background:#1d9bf0;color:#fff;border-radius:999px;cursor:pointer}
 .kbm-btn.kbm-sub{background:#fff;color:#1d9bf0}
-.kbm-mini{font-size:.8em;padding:.05em .6em;margin-left:.5em;border:1px solid #bbb;background:#f7f7f7;color:#333;border-radius:999px;cursor:pointer}
 #kbm-card{max-width:560px;margin:1em 0 1.5em;padding:1.2em 1.3em;border-radius:14px;color:#222;background:linear-gradient(135deg,#fff8e1 0%,#ffffff 55%,#e3f2fd 100%);border:2px solid #f0c14b;box-shadow:0 3px 12px rgba(0,0,0,.12);line-height:1.6}
 #kbm-card .kbm-h{font-size:.85em;color:#666;margin:0}
 #kbm-card .kbm-name{font-size:1.5em;font-weight:bold;margin:.1em 0 .3em}
@@ -58,6 +59,7 @@ SCRIPT = r"""
   var TAG = 'かぶ全力ランキング2026';
   var q = document.getElementById('kbm-q');
   var count = document.getElementById('kbm-count');
+  var note = document.getElementById('kbm-note');
   var wrap = document.getElementById('kbm-card-wrap');
   var nodes = document.querySelectorAll('.kbm-entry');
   var people = [], byId = {}, articles = {}, rankTies = {};
@@ -87,12 +89,6 @@ SCRIPT = r"""
     rankTies[person.rank] = (rankTies[person.rank] || 0) + 1;
     people.push(person);
     byId[person.key] = person;
-    if (p) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'kbm-mini'; b.textContent = '📇 カード';
-      b.setAttribute('data-kbm', person.key);
-      p.appendChild(b);
-    }
   }
   var TOTAL = people.length;
   var ARTICLE_TOTAL = Object.keys(articles).length;
@@ -148,7 +144,7 @@ SCRIPT = r"""
     return { gold: gold, normal: r };
   }
 
-  function render(pr) {
+  function render(pr, noScroll) {
     var bud = buddies(pr);
     var bg = badges(pr, bud);
     var arts = pr.arts.slice().sort(function (a, b) { return +a - +b; });
@@ -201,7 +197,7 @@ SCRIPT = r"""
     h += '<span class="kbm-msg"></span></div></div>';
     wrap.innerHTML = h;
     wrap.setAttribute('data-cur', pr.key);
-    wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!noScroll) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (window.history && history.replaceState) {
       history.replaceState(null, '', cardUrl(pr));
     }
@@ -244,13 +240,24 @@ SCRIPT = r"""
   // ---- 検索（既存機能） ----
   function apply() {
     var v = q.value.trim().replace(/^@/, '').toLowerCase();
-    var n = 0;
+    var n = 0, last = null;
     for (var i = 0; i < people.length; i++) {
       var hit = v === '' || people[i].key.indexOf(v) !== -1;
       people[i].el.style.display = hit ? '' : 'none';
-      if (hit) n++;
+      if (hit) { n++; last = people[i]; }
     }
     count.textContent = v === '' ? '' : n + ' 件ヒット';
+    note.style.display = v !== '' && n > 1 ? '' : 'none';
+    if (v !== '' && n === 1) {
+      if (wrap.getAttribute('data-cur') !== last.key) render(last, true);
+    } else {
+      closeCard();
+    }
+  }
+  function closeCard() {
+    if (!wrap.getAttribute('data-cur')) return;
+    wrap.innerHTML = ''; wrap.removeAttribute('data-cur');
+    if (history.replaceState) history.replaceState(null, '', location.origin + location.pathname);
   }
   q.addEventListener('input', apply);
   q.addEventListener('keydown', function (e) { if (e.key === 'Enter') openFromInput(); });
@@ -267,8 +274,7 @@ SCRIPT = r"""
     var t = e.target.closest ? e.target.closest('[data-kbm],[data-act],.kbm-close') : null;
     if (!t) return;
     if (t.classList.contains('kbm-close')) {
-      wrap.innerHTML = ''; wrap.removeAttribute('data-cur');
-      if (history.replaceState) history.replaceState(null, '', location.origin + location.pathname);
+      closeCard();
       return;
     }
     var key = t.getAttribute('data-kbm');
