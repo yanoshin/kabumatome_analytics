@@ -210,11 +210,27 @@ SCRIPT = r"""
   function cardUrl(pr) {
     return location.origin + location.pathname + '?id=' + encodeURIComponent(pr.name);
   }
+  // X の文字数カウント（日本語などは2、URLは一律23）でおおよそ判定する
+  function xWeight(s) {
+    var w = 0;
+    for (var i = 0; i < s.length; i++) w += s.charCodeAt(i) < 0x1100 ? 1 : 2;
+    return w;
+  }
   function shareText(pr) {
-    var bg = badges(pr, buddies(pr));
+    var bud = buddies(pr);
+    var bg = badges(pr, bud);
     var title = (bg.gold[0] || bg.normal[0]).replace(/^\S+\s/, '');
-    return '市況かぶ全力2階建 登場ランキング' + YEAR + 'で @' + pr.name + ' は第' + pr.rank + '位（' +
+    var base = '市況かぶ全力2階建 登場ランキング' + YEAR + 'で @' + pr.name + ' は第' + pr.rank + '位（' +
       pr.count + '回登場' + (topPercent(pr) <= 50 ? '・上位' + topPercent(pr) + '%' : '') + '）でした！ 称号：' + title;
+    // 相棒（カードに出している上位3名）をメンション。280字を超えるなら下位から外す
+    var mentions = bud.slice(0, 3).map(function (b) { return '@' + b.p.name; });
+    var extra = 1 + 23 + 2 + xWeight(TAG); // 改行・URL・ハッシュタグ分
+    while (mentions.length) {
+      var t = base + '\n相棒：' + mentions.join(' ');
+      if (xWeight(t) + extra <= 280) return t;
+      mentions.pop();
+    }
+    return base;
   }
 
   function find(v) {
